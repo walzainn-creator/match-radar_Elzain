@@ -257,7 +257,7 @@ nav button.on{color:var(--acc);font-weight:700}
   <!-- ===== Settings / Live ===== -->
   <section class="page" id="p-set">
     <h2 class="sec">⚙️ التحديث المباشر والإعدادات</h2>
-    <div class="note">التحليلات المدمجة جُمعت من الصحافة الرياضية ومواقع الإحصاءات بتاريخ <b>18 ديسمبر 2026</b>. لكي يجلب التطبيق مباريات كل يوم تلقائياً مع آخر 5 مباريات والمواجهات المباشرة، أضف مفتاحاً مجانياً من <b>API-Football</b> (موقع api-football.com ← Register ← انسخ API Key). المفتاح يُحفظ على جهازك فقط.</div>
+    <div class="note">التحليلات المدمجة جُمعت من الصحافة الرياضية ومواقع الإحصاءات بتاريخ <b>18 ديسمبر 2026</b>. لكي يجلب التطبيق مباريات كل يوم تلقائياً مع آخر 5 مباريات والمواجهات المباشرة، أضف مفتاحاً مجانياً من <b>API-Football</b> (موقع api-football.com ← Register ← انسخ API Key). المفتاح يُحفظ على جهازك فقط.<br>📊 الخطة المجانية: 100 طلب يومياً. جلب مباريات اليوم = طلب واحد، مباريات الكبار لأسبوع = 7 طلبات، تحليل أي مباراة = 3 طلبات، الهلال والنصر = 3 طلبات.</div>
     <div class="box">
       <label class="f">مفتاح API-Football<input id="apiKey" placeholder="ألصق المفتاح هنا" autocomplete="off"></label>
       <label class="f">الموسم<input id="apiSeason" type="number" value="2026"></label>
@@ -865,24 +865,27 @@ const BIG_IDS={541:'ريال مدريد',529:'برشلونة',530:'أتلتيك�
 async function liveBig(){
   $('#liveLog').innerHTML='';
   try{
-    log('⏳ جلب مباريات الكبار للأيام القادمة ...');
-    const ids=Object.keys(BIG_IDS), seen={}, out=[]; const limit=Date.now()+8*864e5;
-    for(let i=0;i<ids.length;i+=6){
-      const res=await Promise.all(ids.slice(i,i+6).map(id=>api(`/fixtures?team=${id}&next=3`).catch(()=>[])));
-      res.flat().forEach(f=>{ if(seen[f.fixture.id]||Date.parse(f.fixture.date)>limit) return; seen[f.fixture.id]=1;
+    log('⏳ جلب مباريات الكبار لـ 7 أيام (7 طلبات فقط) ...');
+    const out=[], seen={};
+    for(let i=0;i<7;i++){
+      const day=new Date(Date.now()+4*3600e3+i*864e5).toISOString().slice(0,10);
+      const fx=await api(`/fixtures?date=${day}&timezone=Asia/Muscat`);
+      fx.filter(f=>BIG_IDS[f.teams.home.id]||BIG_IDS[f.teams.away.id]).forEach(f=>{ if(seen[f.fixture.id])return; seen[f.fixture.id]=1;
         const mp=muscatParts(f.fixture.date);
         out.push({id:'B'+f.fixture.id, d:mp.d, time:mp.t, lg:LIVE_LEAGUES[f.league.id]||'cups', round:f.league.name, sched:true, api:{f}, h:{n:f.teams.home.name}, a:{n:f.teams.away.name}}); });
+      log('• '+day+' ✔️');
     }
     BIGLIVE=out; try{localStorage.setItem('mr_big',JSON.stringify({date:todayISO(),out}))}catch(e){}
-    renderBig(); log('✅ تم جلب '+out.length+' مباراة. افتح تبويب "الكبار".');
+    renderBig(); log('✅ تم جلب '+out.length+' مباراة للكبار. اضغط "تحليل" على أي مباراة (3 طلبات لكل تحليل).');
   }catch(e){ log('❌ تعذر الجلب: '+e.message); }
 }
 async function analyzeLive(id){
-  const i=(BIGLIVE||[]).findIndex(x=>x.id===id); if(i<0) return;
+  const arr = (BIGLIVE||[]).some(x=>x.id===id) ? BIGLIVE : (STATE.live ? STATE.matches : []);
+  const i=arr.findIndex(x=>x.id===id); if(i<0) return;
   toast('⏳ جاري التحليل ...');
-  try{ const m=await buildFromFixture(BIGLIVE[i].api.f); m.id=id; BIGLIVE[i]=m;
-    try{localStorage.setItem('mr_big',JSON.stringify({date:todayISO(),out:BIGLIVE}))}catch(e){}
-    renderBig(); openMatch(id);
+  try{ const m=await buildFromFixture(arr[i].api.f); m.id=id; arr[i]=m;
+    try{ if(arr===BIGLIVE) localStorage.setItem('mr_big',JSON.stringify({date:todayISO(),out:BIGLIVE})); else localStorage.setItem('mr_live',JSON.stringify({date:todayISO(),out:STATE.matches})); }catch(e){}
+    renderBig(); renderToday(); openMatch(id);
   }catch(e){ toast('تعذر التحليل: '+e.message); }
 }
 function todayISO(){const d=new Date(Date.now()+4*3600e3);return d.toISOString().slice(0,10)}
@@ -891,17 +894,14 @@ async function liveUpdate(){
   try{
     const date=todayISO(); log('⏳ جلب مباريات '+date+' ...');
     const all=await api(`/fixtures?date=${date}&timezone=Asia/Muscat`);
-    const fx=all.filter(f=>LIVE_LEAGUES[f.league.id]).slice(0,14);
+    const fx=all.filter(f=>LIVE_LEAGUES[f.league.id]||BIG_IDS[f.teams.home.id]||BIG_IDS[f.teams.away.id]);
     log('✔️ وُجدت '+fx.length+' مباراة في الدوريات المختارة');
     const out=[];
-    for(const f of fx){
-      out.push(await buildFromFixture(f));
-      log('• '+f.teams.home.name+' × '+f.teams.away.name);
-    }
+    fx.forEach(f=>{const mp=muscatParts(f.fixture.date); out.push({id:'L'+f.fixture.id, d:mp.d, time:mp.t, lg:LIVE_LEAGUES[f.league.id]||'cups', round:f.league.name+' · '+(f.league.round||''), sched:true, api:{f}, h:{n:f.teams.home.name}, a:{n:f.teams.away.name}});});
     STATE={...STATE, matches:out, other:{}, live:true, filter:'all', dateLabel:arDate(date),
       leagues:LEAGUES.map(l=>({...l,note:'لا توجد مباريات لهذا الدوري اليوم.'}))};
     try{localStorage.setItem('mr_live',JSON.stringify({date,out}))}catch(e){}
-    renderToday(); log('✅ تم التحديث. افتح تبويب "اليوم".');
+    renderToday(); log('✅ تم جلب مباريات اليوم بطلب واحد. اضغط "تحليل" على المباراة التي تريدها (3 طلبات لكل تحليل).');
   }catch(e){ log('❌ تعذر التحديث: '+e.message+' — تحقق من المفتاح، أو أن خطتك تدعم الموسم الحالي.'); }
 }
 async function liveHilal(){
