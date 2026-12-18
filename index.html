@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رادار المباريات | Match Radar</title>
+<meta name="claude:search" content="Arabic football match prediction app with today's fixtures, win/draw/loss probabilities from a Poisson model, last-5 form, head-to-head, injuries and readiness bars. Dark navy design with a radar splash screen, a dedicated Al Hilal section, and a match analyzer. Like a betting-tips or match-preview app.">
+<meta name="theme-color" content="#07111f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07111f; --bg2:#0c1a2e; --card:#10223a; --card2:#152b48; --line:#1f3a5c;
+  --txt:#eaf2ff; --mut:#8fa6c4; --acc:#00e5a0; --gold:#ffc83c; --red:#ff5d6c; --blue:#2f7bff; --hilal:#1e5bff;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--txt);font-family:'Tajawal',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.6}
+body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+button{font-family:inherit;cursor:pointer}
+input,select{font-family:inherit}
+
+/* ===== Splash ===== */
+#splash{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:radial-gradient(circle at 50% 40%,#0f2a44 0%,#07111f 70%);transition:opacity .7s,visibility .7s}
+#splash.hide{opacity:0;visibility:hidden}
+.radar{width:150px;height:150px;border-radius:50%;position:relative;border:2px solid rgba(0,229,160,.5);
+  background:repeating-radial-gradient(circle,transparent 0 24px,rgba(0,229,160,.18) 24px 25px)}
+.radar::after{content:"";position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(0,229,160,.55),transparent 25%);animation:spin 1.6s linear infinite}
+.radar .dot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px var(--gold);top:32%;left:64%;animation:blink 1.6s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+.sp-title{font-size:30px;font-weight:900;letter-spacing:.5px}
+.sp-title span{color:var(--acc)}
+.sp-sub{color:var(--mut);font-size:14px}
+.sig{margin-top:14px;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:20px;letter-spacing:1px;
+  background:linear-gradient(90deg,var(--gold),#fff,var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent;
+  opacity:0;animation:fadeup 1s .6s forwards;direction:ltr}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ===== Header ===== */
+header{position:sticky;top:0;z-index:20;background:rgba(7,17,31,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:34px;height:34px;border-radius:9px}
+.brand b{font-size:18px;font-weight:900}
+.brand small{display:block;color:var(--mut);font-size:11px;margin-top:-4px}
+#installBtn{display:none;background:var(--acc);color:#04221a;border:0;border-radius:20px;padding:7px 14px;font-weight:700;font-size:13px}
+
+main{max-width:760px;margin:0 auto;padding:14px}
+.page{display:none}.page.on{display:block;animation:fadeup .35s}
+h2.sec{font-size:19px;font-weight:900;margin:6px 2px 10px;display:flex;align-items:center;gap:8px}
+h2.sec .pill{font-size:11px;font-weight:700;background:var(--card2);color:var(--mut);padding:2px 10px;border-radius:12px}
+.note{background:linear-gradient(135deg,#132a47,#0e2038);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:#cfe0f7;font-size:13.5px;margin-bottom:14px}
+.note b{color:var(--gold)}
+
+/* league chips */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:20px;padding:6px 13px;font-size:13px;font-weight:500}
+.chip.on{background:var(--acc);color:#04221a;border-color:var(--acc);font-weight:700}
+.chip .n{opacity:.7;font-size:11px;margin-inline-start:4px}
+
+/* league block */
+.league{margin-bottom:16px}
+.lg-h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 8px;color:var(--mut);font-weight:700;font-size:14px}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:12px 14px;color:var(--mut);font-size:13.5px}
+
+/* match card */
+.mc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;cursor:pointer;transition:transform .15s,border-color .2s}
+.mc:active{transform:scale(.99)}
+.mc:hover{border-color:#2d5687}
+.mc-top{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:8px}
+.conf{font-weight:700;padding:1px 9px;border-radius:10px;font-size:11px}
+.conf.h{background:rgba(0,229,160,.15);color:var(--acc)}
+.conf.m{background:rgba(255,200,60,.15);color:var(--gold)}
+.conf.l{background:rgba(255,93,108,.15);color:var(--red)}
+.teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;text-align:center}
+.tm b{display:block;font-size:15.5px;font-weight:700}
+.tm small{color:var(--mut);font-size:11.5px}
+.score{font-size:24px;font-weight:900;color:var(--gold);min-width:70px}
+.score .sn{display:flex;justify-content:center;gap:8px;direction:rtl}
+.score small{display:block;font-size:10px;color:var(--mut);font-weight:500}
+.pbar{display:flex;height:9px;border-radius:6px;overflow:hidden;margin:12px 0 5px;background:#0a1626}
+.pbar i{display:block;height:100%}
+.pbar .ph{background:var(--acc)}.pbar .pd{background:#6b7f99}.pbar .pa{background:var(--blue)}
+.plab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.plab b{color:var(--txt)}
+.verdict{margin-top:8px;font-size:13.5px;color:#d9e7fb}
+.verdict b{color:var(--acc)}
+
+/* detail sheet */
+#sheet{position:fixed;inset:0;z-index:50;background:rgba(3,8,16,.7);display:none;align-items:flex-end;justify-content:center}
+#sheet.on{display:flex}
+.sh{background:var(--bg2);width:100%;max-width:760px;max-height:92vh;overflow-y:auto;border-radius:22px 22px 0 0;border:1px solid var(--line);
+  padding:16px 16px calc(24px + env(safe-area-inset-bottom));animation:up .3s}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sh-close{float:left;background:var(--card2);border:0;color:var(--txt);width:34px;height:34px;border-radius:50%;font-size:18px}
+.sh h3{font-size:18px;font-weight:900;margin:2px 0 2px}
+.sh .meta{color:var(--mut);font-size:12.5px;margin-bottom:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.box h4{font-size:14px;font-weight:900;color:var(--gold);margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kv{background:var(--card2);border-radius:10px;padding:8px 10px;font-size:12.5px}
+.kv b{display:block;font-size:17px;font-weight:900;color:var(--txt)}
+.kv span{color:var(--mut)}
+.form{display:inline-flex;gap:3px;direction:rtl}
+.form i{width:20px;height:20px;border-radius:5px;font-style:normal;font-size:11px;font-weight:900;display:inline-flex;align-items:center;justify-content:center}
+.form .W{background:#0f8f61;color:#fff}.form .D{background:#6b7f99;color:#fff}.form .L{background:#c23645;color:#fff}
+.fac{margin:7px 0}
+.fac .fl{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut)}
+.fac .fl b{color:var(--txt)}
+.dual{display:flex;height:8px;border-radius:6px;overflow:hidden;background:#0a1626;margin-top:3px}
+.dual i{display:block;height:100%}
+ul.pts{list-style:none}
+ul.pts li{font-size:13.5px;padding:4px 0;border-bottom:1px dashed #1c3556;display:flex;gap:7px}
+ul.pts li:last-child{border:0}
+ul.pts li::before{content:"◆";color:var(--acc);font-size:10px;margin-top:4px}
+table.res{width:100%;border-collapse:collapse;font-size:13px}
+table.res td{padding:6px 4px;border-bottom:1px solid #1c3556}
+table.res td.sc{direction:ltr;text-align:center;font-weight:900;color:var(--gold);white-space:nowrap}
+.vote{display:flex;gap:6px;margin-top:6px}
+.vote button{flex:1;border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:10px;padding:8px 4px;font-size:12.5px}
+.vote button.on{background:var(--acc);color:#04221a;font-weight:700}
+
+/* Hilal */
+.hil-hero{background:linear-gradient(135deg,#0b3bd1,#1e5bff 55%,#4f8bff);border-radius:20px;padding:18px;margin-bottom:12px;position:relative;overflow:hidden}
+.hil-hero::after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;border:30px solid rgba(255,255,255,.08);left:-70px;top:-70px}
+.hil-hero h2{font-size:24px;font-weight:900}
+.hil-hero p{opacity:.9;font-size:13.5px}
+.hil-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;position:relative;z-index:1}
+.hil-stats div{background:rgba(255,255,255,.14);border-radius:12px;padding:8px;text-align:center;font-size:12px}
+.hil-stats b{display:block;font-size:20px;font-weight:900}
+.fx{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.fx .d{font-size:12px;color:var(--mut)}
+.fx b{font-size:15px}
+.tag{font-size:11px;padding:2px 9px;border-radius:10px;background:var(--card2);color:var(--mut)}
+.btn{border:0;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;background:var(--acc);color:#04221a}
+.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.btn.sm{padding:6px 11px;font-size:12.5px}
+
+/* analyzer form */
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fcol{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.fcol h4{font-size:14px;margin-bottom:6px;color:var(--gold)}
+label.f{display:block;font-size:12px;color:var(--mut);margin-top:8px}
+label.f input,label.f select{width:100%;margin-top:3px;background:#0a1626;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px;font-size:14px}
+label.f input[type=range]{padding:0;accent-color:var(--acc)}
+.rv{float:left;color:var(--acc);font-weight:700}
+
+/* footer + nav */
+footer{text-align:center;padding:26px 10px 10px;color:var(--mut);font-size:12.5px}
+footer .sigf{font-family:Georgia,serif;font-style:italic;font-size:16px;color:var(--gold);direction:ltr}
+footer .mail{display:inline-block;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--txt);text-decoration:none;font-size:12.5px;direction:ltr}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:rgba(9,20,36,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{background:none;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11.5px;padding:4px}
+nav button span{font-size:21px;line-height:1.2}
+nav button.on{color:var(--acc);font-weight:700}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#0f2a44;border:1px solid var(--acc);color:var(--txt);padding:9px 16px;border-radius:12px;font-size:13px;z-index:80;display:none}
+@media(max-width:420px){.fgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <div class="radar"><div class="dot"></div></div>
+  <div class="sp-title">رادار <span>المباريات</span></div>
+  <div class="sp-sub">تحليل · مقارنة · توقعات مدروسة</div>
+  <div class="sig">Design Wail Elzain</div>
+</div>
+
+<header>
+  <div class="brand"><img src="icon-192.png" alt=""><div><b>رادار المباريات</b><small>Match Radar</small></div></div>
+  <button id="installBtn">📲 تثبيت التطبيق</button>
+</header>
+
+<main>
+  <!-- ===== Today ===== -->
+  <section class="page on" id="p-today">
+    <h2 class="sec">⚽ مباريات اليوم <span class="pill" id="todayDate"></span></h2>
+    <div class="note" id="dataNote"></div>
+    <div class="chips" id="chips"></div>
+    <div id="leagues"></div>
+  </section>
+
+  <!-- ===== Hilal ===== -->
+  <section class="page" id="p-hilal">
+    <div class="hil-hero">
+      <h2>💙 الهلال</h2>
+      <p id="hilSub"></p>
+      <div class="hil-stats" id="hilStats"></div>
+    </div>
+    <div class="box"><h4>📊 آخر 5 مباريات</h4><table class="res" id="hilLast"></table></div>
+    <div class="box"><h4>🧠 قراءة الوضع البدني والذهني</h4><ul class="pts" id="hilRead"></ul></div>
+    <h2 class="sec">🗓️ المباريات القادمة</h2>
+    <div id="hilNext"></div>
+  </section>
+
+  <!-- ===== Analyzer ===== -->
+  <section class="page" id="p-lab">
+    <h2 class="sec">🧪 مختبر التحليل <span class="pill">حلّل أي مواجهة بنفسك</span></h2>
+    <div class="note">أدخل أرقام آخر 5 مباريات لكل فريق ونتائج آخر 5 مواجهات مباشرة، ثم قيّم الجاهزية البدنية والذهنية والدافع. يحسب التطبيق الاحتمالات بنموذج <b>بواسون</b> الإحصائي (المستخدم عالمياً لتوقع الأهداف) مع تعديل العوامل.</div>
+    <div class="fgrid">
+      <div class="fcol" id="labH"></div>
+      <div class="fcol" id="labA"></div>
+    </div>
+    <div class="box" style="margin-top:10px">
+      <h4>⚔️ آخر 5 مواجهات مباشرة</h4>
+      <div class="grid2">
+        <label class="f">فوز المضيف<input type="number" min="0" max="5" id="l-hw" value="2"></label>
+        <label class="f">تعادل<input type="number" min="0" max="5" id="l-d" value="1"></label>
+        <label class="f">فوز الضيف<input type="number" min="0" max="5" id="l-aw" value="2"></label>
+        <label class="f">ملعب محايد؟<select id="l-neu"><option value="0">لا</option><option value="1">نعم</option></select></label>
+      </div>
+    </div>
+    <button class="btn" style="width:100%;margin:6px 0 12px" onclick="runLab()">🔍 حلّل المواجهة</button>
+    <div id="labOut"></div>
+  </section>
+
+  <!-- ===== Settings / Live ===== -->
+  <section class="page" id="p-set">
+    <h2 class="sec">⚙️ التحديث المباشر والإعدادات</h2>
+    <div class="note">التحليلات المدمجة جُمعت من الصحافة الرياضية ومواقع الإحصاءات بتاريخ <b>18 ديسمبر 2026</b>. لكي يجلب التطبيق مباريات كل يوم تلقائياً مع آخر 5 مباريات والمواجهات المباشرة، أضف مفتاحاً مجانياً من <b>API-Football</b> (موقع api-football.com ← Register ← انسخ API Key). المفتاح يُحفظ على جهازك فقط.</div>
+    <div class="box">
+      <label class="f">مفتاح API-Football<input id="apiKey" placeholder="ألصق المفتاح هنا" autocomplete="off"></label>
+      <label class="f">الموسم<input id="apiSeason" type="number" value="2026"></label>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn sm" onclick="saveKey()">💾 حفظ</button>
+        <button class="btn sm" onclick="liveUpdate()">🔄 جلب مباريات اليوم الآن</button>
+        <button class="btn sec sm" onclick="liveHilal()">💙 تحديث الهلال</button>
+        <button class="btn sec sm" onclick="resetLive()">↩️ الرجوع للتحليل المدمج</button>
+      </div>
+      <div id="liveLog" style="margin-top:10px;font-size:12.5px;color:var(--mut)"></div>
+    </div>
+    <div class="box">
+      <h4>📐 كيف يعمل التوقع؟</h4>
+      <ul class="pts">
+        <li>معدل الأهداف المسجلة والمستقبلة في آخر 5 مباريات لكل فريق ← قوة الهجوم والدفاع.</li>
+        <li>نموذج بواسون يحسب احتمال كل نتيجة (0-0 حتى 8-8) فيخرج: فوز / تعادل / خسارة، والنتيجة الأرجح، وأكثر من 2.5 هدف، وتسجيل الفريقين.</li>
+        <li>تعديل بالعوامل: الشكل (نقاط آخر 5)، المواجهات المباشرة، الغيابات، الجاهزية البدنية، الحالة الذهنية، والدافع.</li>
+        <li>عند توفر إجماع المحللين/السوق يُدمج معه (60% نموذج + 40% إجماع) لتقليل الخطأ.</li>
+        <li>درجة الثقة: عالية ≥ 62% · متوسطة 48–62% · منخفضة أقل من ذلك، وتنخفض تلقائياً عند نقص البيانات.</li>
+      </ul>
+      <p style="font-size:12.5px;color:var(--mut);margin-top:8px">⚠️ لا يوجد توقع رياضي خالٍ من الخطأ؛ كرة القدم تحكمها لحظات (طرد، ركلة جزاء، إصابة). الأرقام هنا احتمالات مدروسة وليست ضماناً.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="sigf">Design Wail Elzain</div>
+    <div>تصميم وائل الزين · لطلب تصميم تطبيق أو إعلان أو منيو</div>
+    <a class="mail" href="mailto:WAIL_BUSINESS_LTD@proto.me">✉️ WAIL_BUSINESS_LTD@proto.me</a>
+  </footer>
+</main>
+
+<nav>
+  <button class="on" data-p="today"><span>⚽</span>اليوم</button>
+  <button data-p="hilal"><span>💙</span>الهلال</button>
+  <button data-p="lab"><span>🧪</span>حلّل</button>
+  <button data-p="set"><span>⚙️</span>تحديث</button>
+</nav>
+
+<div id="sheet"><div class="sh" id="shBody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   DATA — compiled from sports press & stats sites, 18 Dec 2026
+   Times are Muscat time (GMT+4). form strings: latest result first.
+   gf/ga = goals for/against per game (last 5 unless noted)
+   phys / ment / mot = physical readiness / mental state / motivation (0-10)
+   ===================================================================== */
+const BUILT_DATE = '2026-12-18';
+const LEAGUES = [
+ {id:'ita', name:'الدوري الإيطالي', flag:'🇮🇹'},
+ {id:'tur', name:'الدوري التركي', flag:'🇹🇷'},
+ {id:'ksa', name:'الدوري السعودي', flag:'🇸🇦'},
+ {id:'fra', name:'فرنسا (كأس فرنسا)', flag:'🇫🇷', note:'لا توجد مباريات في الدوري الفرنسي اليوم؛ يُلعب دور الـ32 من كأس فرنسا بدلاً منه.'},
+ {id:'eng', name:'الدوري الإنجليزي', flag:'🏴', note:'لا توجد مباريات في الدوري الإنجليزي اليوم الجمعة 18 ديسمبر.'},
+ {id:'esp', name:'الدوري الإسباني', flag:'🇪🇸', note:'لا توجد مباريات في الدوري الإسباني اليوم.'},
+ {id:'por', name:'الدوري البرتغالي', flag:'🇵🇹', note:'لا توجد مباريات في الدوري البرتغالي اليوم.'},
+ {id:'asia', name:'آسيا (النخبة)', flag:'🌏', note:'لا توجد مباريات في دوري أبطال آسيا للنخبة اليوم.'},
+ {id:'wc', name:'كأس العالم', flag:'🏆', note:'انتهت نسخة كأس العالم 2026 في يوليو، ولا مباريات لها حالياً. النسخة القادمة 2030.'}
+];
+
+const MATCHES = [
+ {id:'m1', lg:'ita', time:'21:30', round:'الجولة 16', venue:'ملعب بينيتو ستيربي',
+  h:{n:'فروزينوني', pos:6, pts:27, form:'WDWLL', gf:2.2, ga:2.4, inj:[], phys:7, ment:8, mot:8},
+  a:{n:'لاتسيو', pos:1, pts:39, form:'DWWDW', gf:2.0, ga:1.0, inj:[], phys:6, ment:8, mot:9},
+  h2h:{hw:0,d:0,aw:4, txt:'لاتسيو فاز في آخر 4 مواجهات (3-2، 3-1، 1-0، 1-0)'},
+  market:{h:33,d:25,a:42},
+  last:{h:['فوز 3-2 على أودينيزي (خارج)','تعادل 4-4 مع إنتر','فوز 3-0 على بارما','خسارة 1-5 أمام ميلان','خسارة 0-1 أمام كالياري'],
+        a:['تعادل 2-2 مع أتالانتا','فوز 2-1 على تورينو','فوز 3-0 على ليتشي','تعادل 1-1 مع نابولي','فوز 2-1 على كالياري']},
+  strengths:['لاتسيو متصدر بلا هزيمة وصاحب أفضل دفاع في الدوري','فروزينوني الصاعد سجّل أهدافاً أكثر من لاتسيو هذا الموسم لكنه استقبل 24 هدفاً','لاتسيو خاض ديربي روما يوم 13 ديسمبر ولديه يومان راحة أقل من مضيفه'],
+  phase:'مباراة مفتوحة؛ الأهداف متوقعة في الشوطين، ولاتسيو يتفوق عادة بعد الدقيقة 60 بفضل الدكة.',
+  pulse:'الإجماع يميل للاتسيو أو التعادل، مع ترجيح قوي لتسجيل الفريقين.',
+  motive:'لاتسيو: تثبيت الصدارة. فروزينوني: إثبات أن بدايته القوية ليست صدفة. الدافع الأكبر: لاتسيو (اللقب).'},
+
+ {id:'m2', lg:'ita', time:'23:45', round:'الجولة 16', venue:'ملعب فيا ديل ماري',
+  h:{n:'ليتشي', pos:15, pts:13, form:'LWLLD', gf:0.9, ga:1.9, inj:['إيليتش','غاندلمان','بييروتي'], phys:6, ment:4, mot:9},
+  a:{n:'إنتر ميلان', pos:3, pts:34, form:'DDWDW', gf:2.9, ga:1.6, inj:['تشالهانوغلو','زيلينسكي','كارلوس أوغوستو','ديوف (مشكوك)'], phys:6, ment:6, mot:9},
+  h2h:{hw:0,d:0,aw:5, txt:'إنتر فاز في آخر 8 مواجهات دوري، ومجموع آخر 5: 13-0'},
+  market:{h:10,d:15,a:75},
+  last:{h:['خسارة 0-1 أمام ساسولو (أرضه)','—','—','خسارة 0-3 أمام لاتسيو','—'],a:['استقبل 9 أهداف في آخر 3 مباريات بكل البطولات','تعادل 4-4 مع فروزينوني','لاوتارو أنقذه من خسارة أمام تورينو','—','—']},
+  strengths:['إنتر أقوى بفارق كبير وسجّل هدفين أو أكثر في 4 مباريات دوري متتالية','دفاع إنتر يعاني: 9 أهداف في آخر 3 مباريات','ليتشي بلا فوز في آخر 3 مباريات على أرضه ولم يهزم إنتر منذ 2012'],
+  phase:'إنتر يتفوق في الشوط الأول عادةً؛ ليتشي يحاول الضغط في آخر 20 دقيقة.',
+  pulse:'إجماع واسع على فوز إنتر، مع قلق جماهيري من هشاشة دفاعه وغياب 3 لاعبين وسط.',
+  motive:'ليتشي: الهروب من الهبوط (فارق نقطتين إلى 4 عن منطقة الخطر). إنتر: إيقاف التراجع وملاحقة لاتسيو. الدافع الأكبر: متساوٍ، لكن الجودة لإنتر.'},
+
+ {id:'m3', lg:'tur', time:'21:00', round:'الجولة 16', venue:'ملعب رجب طيب أردوغان',
+  h:{n:'قاسم باشا', pos:6, pts:27, form:'WDLWW', gf:1.6, ga:1.0, inj:['كيرم دميرباي (موقوف)','بن وناس','تشوريكتشي','3 مشكوك فيهم'], phys:6, ment:7, mot:8},
+  a:{n:'فنربخشة', pos:5, pts:27, form:'WDWDW', gf:3.0, ga:1.0, inj:['لوكاكو','أسينسيو','ميرت حقان'], phys:6, ment:8, mot:9},
+  h2h:{hw:0,d:2,aw:3, txt:'فنربخشة لم يخسر في آخر 14 مواجهة (12 فوز وتعادلان)، وآخر مواجهتين تعادل'},
+  market:null,
+  last:{h:['فوز 1-0 على أرضروم سبور','تعادل 1-1 مع غوزتبه','خسارة 2-3 أمام ريزه سبور','فوز 2-1 على ألانيا سبور','فوز 2-0 على غازي عنتاب'],
+        a:['فوز 3-1 على طرابزون سبور','تعادل 2-2 مع باشاك شهير','فوز 3-0 على أرضروم سبور','تعادل 2-2 مع كوجالي سبور','فوز 5-0 على تشوروم']},
+  strengths:['فنربخشة أقوى هجوم في الدوري (39 هدفاً في 15 مباراة)','قاسم باشا ثالث أفضل دفاع (16 هدفاً) ويعتمد على المرتدات','عودة المدرب إيمري بيلوزوغلو لمواجهة ناديه السابق'],
+  phase:'قاسم باشا يغلق المساحات في الشوط الأول؛ أفضلية فنربخشة تظهر في الشوط الثاني.',
+  pulse:'جماهير فنربخشة متحمسة بعد إنهاء سلسلة طرابزون (9 انتصارات متتالية)، والصحافة التركية تتوقع فوزاً صعباً 2-1.',
+  motive:'الطرفان بنفس النقاط ويتسابقان على المربع الذهبي. الدافع الأكبر: فنربخشة (الفارق 11 نقطة عن غلطة سراي).'},
+
+ {id:'m4', lg:'tur', time:'21:00', round:'الجولة 16', venue:'ملعب ديار بكر',
+  h:{n:'أمد سبور', pos:3, pts:null, form:'WWWLL', gf:null, ga:null, inj:[], phys:7, ment:7, mot:8},
+  a:{n:'غوزتبه', pos:10, pts:null, form:'WDWLW', gf:1.6, ga:1.0, inj:[], phys:7, ment:7, mot:7},
+  h2h:{hw:0,d:0,aw:0, txt:'لا توجد مواجهات حديثة كافية في الدوري الممتاز (أمد سبور صاعد حديثاً)'},
+  market:{h:42,d:24,a:34}, partial:true,
+  last:{h:['أداء قوي على أرضه: 4 انتصارات في آخر 5 مباريات بديار بكر'],a:['فوز 3-1 على قونيا سبور','تعادل 1-1 مع قاسم باشا','فوز 3-2 في الكأس','خسارة 0-1 أمام طرابزون سبور','فوز 1-0 على أرضروم سبور']},
+  strengths:['غيفت أوربان هداف أمد سبور (10 أهداف و4 صناعات)','خوان سانتوس هداف غوزتبه (7 أهداف)','أمد سبور الصاعد مفاجأة الموسم ويحتل المركز الثالث'],
+  phase:'أمد سبور يبدأ بقوة أمام جماهيره؛ غوزتبه خطير في المرتدات.',
+  pulse:'الإجماع يميل بفارق بسيط لأمد سبور بفضل عاملي الأرض والجمهور.',
+  motive:'أمد سبور: البقاء في المربع الذهبي. غوزتبه: الاقتراب من النصف الأول. الدافع الأكبر: أمد سبور.'},
+
+ {id:'m5', lg:'ksa', time:'17:00', round:'الجولة 16', venue:'—',
+  h:{n:'الخليج', pos:11, pts:16, form:'L', gf:1.15, ga:1.6, inj:[], phys:6, ment:5, mot:7},
+  a:{n:'الدرعية', pos:9, pts:16, form:'L', gf:0.92, ga:1.15, inj:[], phys:6, ment:5, mot:7},
+  h2h:{hw:0,d:0,aw:0, txt:'لا توجد بيانات مواجهات سابقة كافية'}, market:null, partial:true,
+  last:{h:['خسارة 1-3 أمام الفيصلي (الجولة 15)'],a:['خسارة 0-3 أمام الهلال (3 ديسمبر)']},
+  strengths:['الفريقان متساويان بـ16 نقطة في وسط الترتيب','الدرعية أصلب دفاعياً (معدل 1.15 هدف مستقبل)','الخليج يسجل أكثر لكنه يستقبل كثيراً'],
+  phase:'مباراة متكافئة ومغلقة غالباً؛ الشوط الثاني حاسم.',
+  pulse:'لا يوجد إجماع واضح؛ ترجيح طفيف لصاحب الأرض.',
+  motive:'الطرفان خرجا من خسارة ويبحثان عن تصحيح المسار. الدافع متقارب.'},
+
+ {id:'m6', lg:'ksa', time:'18:45', round:'الجولة 16', venue:'ملعب الإنماء - بريدة',
+  h:{n:'التعاون', pos:16, pts:9, form:null, gf:0.54, ga:1.77, inj:[], phys:6, ment:4, mot:9},
+  a:{n:'الفيصلي', pos:13, pts:14, form:'W', gf:1.15, ga:2.0, inj:[], phys:6, ment:7, mot:8},
+  h2h:{hw:0,d:0,aw:0, txt:'لا توجد بيانات مواجهات حديثة كافية'}, market:null, partial:true,
+  last:{h:['على أرضه هذا الموسم: فوز واحد، 4 تعادلات، خسارتان'],a:['فوز 3-1 على الخليج (الجولة 15)','خارج أرضه: فوز واحد فقط من 7 مباريات']},
+  strengths:['التعاون في قاع الترتيب لكنه صعب الهزيمة على أرضه (تعادلات كثيرة)','الفيصلي منتشٍ بالفوز ومهاجمه ميندي سجّل 9 أهداف','الفيصلي ضعيف جداً خارج أرضه'],
+  phase:'التعاون أخطر بين الدقيقة 16 و30؛ الفيصلي يسجل أغلب أهدافه بين 31 و45.',
+  pulse:'الصحافة السعودية تصفها بمباراة "انفراجة" للتعاون، ولا إجماع على فائز.',
+  motive:'التعاون: الهروب من القاع (الدافع الأكبر). الفيصلي: الابتعاد عن منطقة الخطر.'}
+];
+
+const OTHER_TODAY = {
+ fra:[{t:'21:00',m:'نيس × تولوز (كأس فرنسا)'},{t:'23:45',m:'بوردو × لوريان (كأس فرنسا)'},{t:'23:45',m:'فرساي × نانت (كأس فرنسا)'}]
+};
+
+const HILAL = {
+ sub:'متصدر دوري روشن بفارق الأهداف عن النصر · المدرب سيموني إنزاغي',
+ stats:[['المركز','1'],['النقاط','40'],['آخر 5','4ف 1ت']],
+ last:[['17 ديسمبر','الهلال × أبها (روشن)','1-0'],['11 ديسمبر','الخلود × الهلال (روشن)','2-2'],['7 ديسمبر','الهلال × العين (النخبة)','1-0'],['3 ديسمبر','الهلال × الدرعية (روشن)','3-0'],['28 نوفمبر','الاتفاق × الهلال (روشن)','1-3']],
+ read:[
+  'هجومياً: 10 أهداف في آخر 5 مباريات (معدل 2.0) — الهدافون: واتكينز 10، مارتينيلي 8، ميلينكوفيتش-سافيتش 6.',
+  'دفاعياً: 3 أهداف فقط في آخر 5 (معدل 0.6) بقيادة كوليبالي وتمبكتي وبونو.',
+  'ذهنياً ⚠️: الفوز على أبها جاء في الدقيقة 88 بعد ركلة جزاء ضائعة لواتكينز، ثم وقع اشتباك بين سمرفيل وواتكينز بعد الصافرة — علامة توتر داخل غرفة الملابس يجب احتواؤها قبل الديربي.',
+  'بدنياً: ضغط مباريات مرتفع (روشن + النخبة الآسيوية) مع 4 أيام فقط قبل مواجهة الرياض.',
+  'الدافع: الصدارة بفارق الأهداف فقط عن النصر، أي تعثر قد يُفقده القمة قبل ديربي 1 يناير.'
+ ],
+ next:[
+  {d:'21 ديسمبر 2026', m:'الرياض × الهلال', c:'دوري روشن', analyze:true},
+  {d:'1 يناير 2027', m:'النصر × الهلال (الديربي)', c:'دوري روشن', analyze:false, note:'قمة الموسم — سيحلَّل بالتفصيل عند اكتمال بيانات ما قبل المباراة.'},
+  {d:'8 يناير 2027', m:'الفيصلي × الهلال', c:'دوري روشن', analyze:false},
+  {d:'12 يناير 2027', m:'الهلال × الحزم', c:'كأس الملك', analyze:false}
+ ],
+ riyadh:{id:'h1', lg:'ksa', time:'—', round:'دوري روشن', venue:'ملعب الرياض',
+  h:{n:'الرياض', pos:12, pts:null, form:'D', gf:0.92, ga:2.17, inj:[], phys:6, ment:5, mot:7},
+  a:{n:'الهلال', pos:1, pts:40, form:'WDWWW', gf:2.0, ga:0.6, inj:[], phys:7, ment:6, mot:9},
+  h2h:{hw:0,d:0,aw:0, txt:'الهلال متفوق تاريخياً، ولم تُجمع بيانات آخر 5 مواجهات بعد'}, market:null, partial:true,
+  last:{h:['تعادل 0-0 مع أبها (أهدر ركلة جزاء)','معدل الموسم: 0.92 هدف مسجل و2.17 مستقبل'],a:HILAL_LAST_TEXT()},
+  strengths:['فارق جودة كبير لصالح الهلال','الرياض من أضعف خطوط الدفاع في الدوري','الهلال يحسم كثيراً في آخر ربع ساعة'],
+  phase:'الهلال يستحوذ منذ البداية (66% أمام أبها)، والحسم غالباً في الشوط الثاني.',
+  pulse:'جماهير الهلال تطالب بحسم مبكر لتجنب الضغط قبل الديربي.',
+  motive:'الهلال: حماية الصدارة قبل ديربي النصر (الدافع الأكبر). الرياض: نقطة أمام المتصدر.'}
+};
+function HILAL_LAST_TEXT(){return ['فوز 1-0 على أبها','تعادل 2-2 مع الخلود','فوز 1-0 على العين','فوز 3-0 على الدرعية','فوز 3-1 على الاتفاق']}
+
+/* =====================================================================
+   ENGINE — Poisson model + factor adjustments + consensus blend
+   ===================================================================== */
+const LG_AVG = 1.35;
+function formPts(f){ if(!f) return null; let p=0,n=0; for(const c of f.slice(0,5)){ n++; p+= c==='W'?3:c==='D'?1:0; } return n? p/(3*n):null; }
+function fact(n){let r=1;for(let i=2;i<=n;i++)r*=i;return r}
+function pois(k,l){return Math.exp(-l)*Math.pow(l,k)/fact(k)}
+function strength(t,h2hShare){
+  const fp = formPts(t.form); const form = fp==null?0.5:fp;
+  const inj = Math.min(t.inj? t.inj.length:0,5);
+  return 0.30*form + 0.15*(t.mot/10) + 0.15*(t.phys/10) + 0.15*(t.ment/10) + 0.15*h2hShare + 0.10*(1-inj/5);
+}
+function predict(m){
+  const H=m.h, A=m.a, neutral=!!m.neutral;
+  const hgf=H.gf??LG_AVG, hga=H.ga??LG_AVG, agf=A.gf??LG_AVG, aga=A.ga??LG_AVG;
+  let lh=((hgf+aga)/2)*(neutral?1:1.08), la=((agf+hga)/2)*(neutral?1:0.94);
+  const tot=(m.h2h.hw+m.h2h.d+m.h2h.aw);
+  const hs = tot? (m.h2h.hw+0.5*m.h2h.d)/tot : 0.5, as = tot? (m.h2h.aw+0.5*m.h2h.d)/tot : 0.5;
+  const sH=strength(H,hs), sA=strength(A,as), diff=sH-sA;
+  lh*=Math.exp(0.8*diff); la*=Math.exp(-0.8*diff);
+  lh=Math.max(0.15,Math.min(lh,4.5)); la=Math.max(0.15,Math.min(la,4.5));
+  let pH=0,pD=0,pA=0,o25=0,btts=0,best=[0,0,0];
+  for(let i=0;i<=8;i++)for(let j=0;j<=8;j++){
+    const p=pois(i,lh)*pois(j,la);
+    if(i>j)pH+=p;else if(i===j)pD+=p;else pA+=p;
+    if(i+j>2)o25+=p; if(i>0&&j>0)btts+=p;
+    if(p>best[2])best=[i,j,p];
+  }
+  const s=pH+pD+pA; pH/=s;pD/=s;pA/=s;
+  const model={h:pH,d:pD,a:pA};
+  let fin={...model};
+  if(m.market){ const mk=m.market, t=mk.h+mk.d+mk.a;
+    fin={h:0.6*pH+0.4*mk.h/t, d:0.6*pD+0.4*mk.d/t, a:0.6*pA+0.4*mk.a/t}; }
+  // most likely score consistent with the final verdict
+  const pick = fin.h>=fin.d&&fin.h>=fin.a?'h':(fin.a>=fin.d?'a':'d');
+  let bs=[0,0,0];
+  for(let i=0;i<=6;i++)for(let j=0;j<=6;j++){
+    const ok = pick==='h'?i>j:pick==='a'?j>i:i===j; if(!ok)continue;
+    const p=pois(i,lh)*pois(j,la); if(p>bs[2])bs=[i,j,p];
+  }
+  const top=Math.max(fin.h,fin.d,fin.a);
+  let conf = top>=0.62?'h':top>=0.48?'m':'l';
+  if(m.partial && conf==='h') conf='m'; else if(m.partial && conf==='m' && top<0.55) conf='l';
+  return {lh,la,model,fin,o25,btts,score:[bs[0],bs[1]],pick,top,conf,sH,sA};
+}
+const CONF_TXT={h:'ثقة عالية',m:'ثقة متوسطة',l:'ثقة منخفضة'};
+const pc=x=>Math.round(x*100);
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+let STATE={matches:MATCHES, leagues:LEAGUES, other:OTHER_TODAY, live:false, filter:'all', dateLabel:'الجمعة 18 ديسمبر 2026'};
+const $=s=>document.querySelector(s);
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
+function formHTML(f){ if(!f) return '<span style="color:var(--mut);font-size:12px">غير متاح</span>'; return '<span class="form">'+[...f.slice(0,5)].map(c=>`<i class="${c}">${c==='W'?'ف':c==='D'?'ت':'خ'}</i>`).join('')+'</span>'; }
+function verdictTxt(m,r){
+  const arr=[r.fin.h,r.fin.d,r.fin.a].sort((x,y)=>y-x);
+  if(arr[0]-arr[1]<0.04){ const lean=r.fin.h>=r.fin.a?m.h.n:m.a.n; return `الأرجح: <b>مواجهة متكافئة</b> (ميل طفيف لـ${lean})`; }
+  if(r.pick==='h') return `الأرجح: <b>فوز ${m.h.n}</b>`;
+  if(r.pick==='a') return `الأرجح: <b>فوز ${m.a.n}</b>`;
+  return `الأرجح: <b>تعادل</b>`;
+}
+function cardHTML(m){
+  const r=predict(m);
+  return `<div class="mc" onclick="openMatch('${m.id}')">
+    <div class="mc-top"><span>🕒 ${m.time} بتوقيت مسقط · ${m.round||''}</span><span class="conf ${r.conf}">${CONF_TXT[r.conf]}</span></div>
+    <div class="teams">
+      <div class="tm"><b>${m.h.n}</b><small>${m.h.pos?('المركز '+m.h.pos):''}${m.h.pts!=null?(' · '+m.h.pts+' ن'):''}</small></div>
+      <div class="score"><div class="sn"><span>${r.score[0]}</span><span>-</span><span>${r.score[1]}</span></div><small>النتيجة المتوقعة</small></div>
+      <div class="tm"><b>${m.a.n}</b><small>${m.a.pos?('المركز '+m.a.pos):''}${m.a.pts!=null?(' · '+m.a.pts+' ن'):''}</small></div>
+    </div>
+    <div class="pbar"><i class="ph" style="width:${pc(r.fin.h)}%"></i><i class="pd" style="width:${pc(r.fin.d)}%"></i><i class="pa" style="width:${pc(r.fin.a)}%"></i></div>
+    <div class="plab"><span>المضيف <b>${pc(r.fin.h)}%</b></span><span>تعادل <b>${pc(r.fin.d)}%</b></span><span>الضيف <b>${pc(r.fin.a)}%</b></span></div>
+    <div class="verdict">${verdictTxt(m,r)} · أكثر من 2.5 هدف ${pc(r.o25)}% ${m.partial?' · <span style="color:var(--gold)">بيانات جزئية</span>':''}</div>
+  </div>`;
+}
+function renderToday(){
+  $('#todayDate').textContent=STATE.dateLabel;
+  $('#dataNote').innerHTML = STATE.live
+    ? '🟢 <b>وضع التحديث المباشر</b>: البيانات مجلوبة الآن من API-Football، والعوامل الذهنية والبدنية بقيمة افتراضية متوسطة (عدّلها من مختبر التحليل عند الحاجة).'
+    : '📰 التحليلات أدناه مبنية على أخبار الصحافة الرياضية وإحصاءات آخر 5 مباريات والمواجهات المباشرة والغيابات حتى صباح <b>18 ديسمبر 2026</b>. اضغط على أي مباراة لرؤية الدراسة الكاملة.';
+  const counts={}; STATE.matches.forEach(m=>counts[m.lg]=(counts[m.lg]||0)+1);
+  $('#chips').innerHTML=`<button class="chip ${STATE.filter==='all'?'on':''}" onclick="setFilter('all')">الكل<span class="n">${STATE.matches.length}</span></button>`+
+    STATE.leagues.map(l=>`<button class="chip ${STATE.filter===l.id?'on':''}" onclick="setFilter('${l.id}')">${l.flag} ${l.name}<span class="n">${counts[l.id]||0}</span></button>`).join('');
+  const ls = STATE.filter==='all'?STATE.leagues:STATE.leagues.filter(l=>l.id===STATE.filter);
+  $('#leagues').innerHTML = ls.map(l=>{
+    const ms=STATE.matches.filter(m=>m.lg===l.id).sort((a,b)=>a.time.localeCompare(b.time));
+    const oth=(STATE.other[l.id]||[]);
+    let body = ms.map(cardHTML).join('');
+    if(oth.length) body += `<div class="empty">${l.note?l.note+'<br>':''}مباريات أخرى اليوم (بدون تحليل مفصل):<br>${oth.map(o=>'🕒 '+o.t+' — '+o.m).join('<br>')}</div>`;
+    else if(!ms.length) body = `<div class="empty">${l.note||'لا توجد مباريات اليوم.'}</div>`;
+    return `<div class="league"><div class="lg-h"><span>${l.flag} ${l.name}</span><span>${ms.length?ms.length+' مباراة':''}</span></div>${body}</div>`;
+  }).join('');
+}
+function setFilter(f){STATE.filter=f;renderToday()}
+
+function facRow(label,hv,av){
+  const t=hv+av||1;
+  return `<div class="fac"><div class="fl"><b>${hv}</b><span>${label}</span><b>${av}</b></div>
+   <div class="dual"><i style="width:${hv/t*100}%;background:var(--acc)"></i><i style="width:${av/t*100}%;background:var(--blue)"></i></div></div>`;
+}
+function findMatch(id){ return STATE.matches.find(x=>x.id===id) || (id==='h1'?HILAL.riyadh:null) || (window.LAB&&LAB.id===id?LAB:null); }
+function detailHTML(m){
+  const r=predict(m), H=m.h, A=m.a;
+  const fH=formPts(H.form), fA=formPts(A.form);
+  const v=getVote(m.id);
+  const injList=t=>t.inj&&t.inj.length?t.inj.join('، '):'لا غيابات مؤثرة معلنة';
+  const lastList=arr=>arr&&arr.length?arr.filter(x=>x!=='—').map(x=>`<li>${x}</li>`).join(''):'<li>غير متاح</li>';
+  return `<button class="sh-close" onclick="closeSheet()">✕</button>
+   <h3>${H.n} × ${A.n}</h3>
+   <div class="meta">🕒 ${m.time} بتوقيت مسقط · ${m.round||''} · ${m.venue||''}</div>
+   <div class="box">
+     <div class="teams"><div class="tm"><b>${H.n}</b></div><div class="score"><div class="sn"><span>${r.score[0]}</span><span>-</span><span>${r.score[1]}</span></div><small>النتيجة الأرجح</small></div><div class="tm"><b>${A.n}</b></div></div>
+     <div class="pbar"><i class="ph" style="width:${pc(r.fin.h)}%"></i><i class="pd" style="width:${pc(r.fin.d)}%"></i><i class="pa" style="width:${pc(r.fin.a)}%"></i></div>
+     <div class="plab"><span>فوز ${H.n} <b>${pc(r.fin.h)}%</b></span><span>تعادل <b>${pc(r.fin.d)}%</b></span><span>فوز ${A.n} <b>${pc(r.fin.a)}%</b></span></div>
+     <div class="verdict">${verdictTxt(m,r)} · <span class="conf ${r.conf}">${CONF_TXT[r.conf]}</span></div>
+   </div>
+   <div class="grid2" style="margin-bottom:10px">
+     <div class="kv"><span>أكثر من 2.5 هدف</span><b>${pc(r.o25)}%</b></div>
+     <div class="kv"><span>تسجيل الفريقين</span><b>${pc(r.btts)}%</b></div>
+     <div class="kv"><span>أهداف متوقعة ${H.n}</span><b>${r.lh.toFixed(2)}</b></div>
+     <div class="kv"><span>أهداف متوقعة ${A.n}</span><b>${r.la.toFixed(2)}</b></div>
+   </div>
+   ${m.market?`<div class="box"><h4>⚖️ النموذج مقابل إجماع المحللين/السوق</h4>
+     <table class="res"><tr><td></td><td>${H.n}</td><td>تعادل</td><td>${A.n}</td></tr>
+     <tr><td>نموذج التطبيق</td><td class="sc">${pc(r.model.h)}%</td><td class="sc">${pc(r.model.d)}%</td><td class="sc">${pc(r.model.a)}%</td></tr>
+     <tr><td>الإجماع</td><td class="sc">${m.market.h}%</td><td class="sc">${m.market.d}%</td><td class="sc">${m.market.a}%</td></tr></table></div>`:''}
+   <div class="box"><h4>💪 مقارنة الجاهزية والتفوق</h4>
+     ${facRow('الشكل (آخر 5)', fH==null?'—':Math.round(fH*100), fA==null?'—':Math.round(fA*100))}
+     ${facRow('الجاهزية البدنية',H.phys,A.phys)}
+     ${facRow('الحالة الذهنية',H.ment,A.ment)}
+     ${facRow('الدافع والرغبة في الفوز',H.mot,A.mot)}
+     ${facRow('المؤشر العام',Math.round(r.sH*100),Math.round(r.sA*100))}
+     <div class="plab" style="margin-top:6px"><span style="color:var(--acc)">■ ${H.n}</span><span style="color:var(--blue)">■ ${A.n}</span></div>
+   </div>
+   <div class="box"><h4>📈 آخر 5 مباريات</h4>
+     <div class="fl" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>${H.n}</b>${formHTML(H.form)}</div>
+     <ul class="pts">${lastList(m.last&&m.last.h)}</ul>
+     <div class="fl" style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px"><b>${A.n}</b>${formHTML(A.form)}</div>
+     <ul class="pts">${lastList(m.last&&m.last.a)}</ul>
+   </div>
+   <div class="box"><h4>⚔️ المواجهات المباشرة</h4>
+     <div class="grid2" style="grid-template-columns:1fr 1fr 1fr"><div class="kv"><span>فوز ${H.n}</span><b>${m.h2h.hw}</b></div><div class="kv"><span>تعادل</span><b>${m.h2h.d}</b></div><div class="kv"><span>فوز ${A.n}</span><b>${m.h2h.aw}</b></div></div>
+     <p style="font-size:13px;margin-top:8px">${m.h2h.txt||''}</p>
+   </div>
+   <div class="box"><h4>🚑 الغيابات</h4><ul class="pts"><li><b>${H.n}:</b>&nbsp;${injList(H)}</li><li><b>${A.n}:</b>&nbsp;${injList(A)}</li></ul></div>
+   <div class="box"><h4>🔎 نقاط القوة والتفوق</h4><ul class="pts">${(m.strengths||[]).map(s=>`<li>${s}</li>`).join('')}</ul></div>
+   <div class="box"><h4>⏱️ مراحل التفوق</h4><p style="font-size:13.5px">${m.phase||'—'}</p></div>
+   <div class="box"><h4>🔥 الدافع الأكبر</h4><p style="font-size:13.5px">${m.motive||'—'}</p></div>
+   <div class="box"><h4>📣 نبض الجمهور والإعلام</h4><p style="font-size:13.5px">${m.pulse||'—'}</p>
+     <p style="font-size:12px;color:var(--mut);margin-top:8px">صوّت بتوقعك (يُحفظ على جهازك):</p>
+     <div class="vote">
+      <button class="${v==='h'?'on':''}" onclick="vote('${m.id}','h')">${H.n}</button>
+      <button class="${v==='d'?'on':''}" onclick="vote('${m.id}','d')">تعادل</button>
+      <button class="${v==='a'?'on':''}" onclick="vote('${m.id}','a')">${A.n}</button></div>
+   </div>
+   ${m.partial?'<p style="font-size:12px;color:var(--gold)">⚠️ بعض بيانات هذه المباراة غير متاحة، لذلك خُفّضت درجة الثقة تلقائياً.</p>':''}
+   <button class="btn sec" style="width:100%;margin-top:6px" onclick="shareMatch('${m.id}')">📤 مشاركة التوقع عبر واتساب</button>`;
+}
+function openMatch(id){const m=findMatch(id); if(!m)return; $('#shBody').innerHTML=detailHTML(m); $('#sheet').classList.add('on'); $('#shBody').scrollTop=0;}
+function closeSheet(){$('#sheet').classList.remove('on')}
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+function getVote(id){try{return localStorage.getItem('mr_vote_'+id)}catch(e){return null}}
+function vote(id,v){try{localStorage.setItem('mr_vote_'+id,v)}catch(e){} openMatch(id); toast('تم حفظ توقعك ✅')}
+function shareMatch(id){
+  const m=findMatch(id), r=predict(m);
+  const t=`⚽ ${m.h.n} × ${m.a.n}\n🔮 النتيجة المتوقعة: ${r.score[0]}-${r.score[1]}\n📊 ${m.h.n} ${pc(r.fin.h)}% | تعادل ${pc(r.fin.d)}% | ${m.a.n} ${pc(r.fin.a)}%\n— رادار المباريات | Design Wail Elzain`;
+  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+}
+
+/* ===== Hilal ===== */
+function renderHilal(){
+  $('#hilSub').textContent=HILAL.sub;
+  $('#hilStats').innerHTML=HILAL.stats.map(s=>`<div><b>${s[1]}</b>${s[0]}</div>`).join('');
+  $('#hilLast').innerHTML=HILAL.last.map(r=>`<tr><td style="color:var(--mut);font-size:12px">${r[0]}</td><td>${r[1]}</td><td class="sc">${r[2]}</td></tr>`).join('');
+  $('#hilRead').innerHTML=HILAL.read.map(x=>`<li>${x}</li>`).join('');
+  $('#hilNext').innerHTML=HILAL.next.map((n,i)=>{
+    let pred='';
+    if(n.analyze && HILAL.riyadh){const r=predict(HILAL.riyadh); pred=`<div style="font-size:12.5px;margin-top:4px">🔮 الهلال ${pc(r.fin.a)}% · تعادل ${pc(r.fin.d)}% · الرياض ${pc(r.fin.h)}% — الأرجح <b style="color:var(--gold)">${r.score[0]}-${r.score[1]}</b></div>`;}
+    return `<div class="fx"><div><div class="d">📅 ${n.d} · ${n.c}</div><b>${n.m}</b>${pred}${n.note?`<div style="font-size:12px;color:var(--mut)">${n.note}</div>`:''}</div>
+      ${n.analyze?`<button class="btn sm" onclick="openMatch('${HILAL.riyadh.id}')">التحليل</button>`:`<span class="tag">قريباً</span>`}</div>`;
+  }).join('') + '<p style="font-size:12px;color:var(--mut);margin:4px 2px">المواعيد قابلة للتعديل من رابطة الدوري.</p>';
+}
+
+/* ===== Lab ===== */
+function teamForm(side,label,def){
+  return `<h4>${label}</h4>
+   <label class="f">اسم الفريق<input id="${side}-n" value="${def.n}"></label>
+   <label class="f">نتائج آخر 5 (ف/ت/خ من الأحدث)<input id="${side}-f" value="${def.f}" placeholder="مثال: فتفخف"></label>
+   <label class="f">أهداف سجلها في آخر 5<input type="number" min="0" id="${side}-gf" value="${def.gf}"></label>
+   <label class="f">أهداف استقبلها في آخر 5<input type="number" min="0" id="${side}-ga" value="${def.ga}"></label>
+   <label class="f">عدد الغيابات المؤثرة<input type="number" min="0" max="5" id="${side}-inj" value="0"></label>
+   <label class="f">الجاهزية البدنية <span class="rv" id="${side}-phv">7</span><input type="range" min="0" max="10" value="7" id="${side}-ph" oninput="$('#${side}-phv').textContent=this.value"></label>
+   <label class="f">الحالة الذهنية <span class="rv" id="${side}-mev">7</span><input type="range" min="0" max="10" value="7" id="${side}-me" oninput="$('#${side}-mev').textContent=this.value"></label>
+   <label class="f">الدافع والرغبة <span class="rv" id="${side}-mov">7</span><input type="range" min="0" max="10" value="7" id="${side}-mo" oninput="$('#${side}-mov').textContent=this.value"></label>`;
+}
+function arForm(s){return (s||'').replace(/\s/g,'').split('').map(c=>c==='ف'||c==='W'||c==='w'?'W':c==='ت'||c==='D'||c==='d'?'D':c==='خ'||c==='L'||c==='l'?'L':'').join('').slice(0,5)||null}
+function runLab(){
+  const g=id=>$('#'+id).value, gn=id=>Math.max(0,parseFloat($('#'+id).value)||0);
+  const mk=s=>({n:g(s+'-n')||(s==='lh'?'المضيف':'الضيف'), form:arForm(g(s+'-f')), gf:gn(s+'-gf')/5, ga:gn(s+'-ga')/5,
+     inj:Array(Math.min(5,gn(s+'-inj'))).fill('غياب'), phys:+g(s+'-ph'), ment:+g(s+'-me'), mot:+g(s+'-mo')});
+  window.LAB={id:'lab', lg:'lab', time:'—', round:'تحليل مخصص', venue:'', neutral:g('l-neu')==='1',
+    h:mk('lh'), a:mk('la'), h2h:{hw:gn('l-hw'),d:gn('l-d'),aw:gn('l-aw'),txt:''}, market:null,
+    last:{h:[],a:[]}, strengths:['التحليل مبني على الأرقام التي أدخلتها.'], phase:'—', pulse:'—', motive:'—'};
+  $('#labOut').innerHTML=cardHTML(LAB).replace(`openMatch('lab')`,`openMatch('lab')`);
+}
+
+/* ===== Live (API-Football) ===== */
+const API='https://v3.football.api-sports.io';
+const LIVE_LEAGUES={39:'eng',140:'esp',135:'ita',61:'fra',94:'por',307:'ksa',203:'tur',17:'asia',1:'wc',66:'fra'};
+const HILAL_ID=2932;
+function getKey(){try{return localStorage.getItem('mr_key')||''}catch(e){return ''}}
+function saveKey(){try{localStorage.setItem('mr_key',$('#apiKey').value.trim());localStorage.setItem('mr_season',$('#apiSeason').value)}catch(e){} toast('تم الحفظ ✅')}
+function log(t){$('#liveLog').innerHTML+=t+'<br>'}
+async function api(path){
+  const k=getKey(); if(!k) throw new Error('أضف المفتاح أولاً');
+  const r=await fetch(API+path,{headers:{'x-apisports-key':k}});
+  const j=await r.json();
+  if(j.errors && (Array.isArray(j.errors)?j.errors.length:Object.keys(j.errors).length)) throw new Error(JSON.stringify(j.errors));
+  return j.response||[];
+}
+function teamStats(fixtures,teamId){
+  let gf=0,ga=0,form='';
+  const fs=fixtures.filter(f=>f.goals.home!=null).slice(0,5);
+  fs.forEach(f=>{const home=f.teams.home.id===teamId; const a=home?f.goals.home:f.goals.away, b=home?f.goals.away:f.goals.home; gf+=a;ga+=b; form+=a>b?'W':a===b?'D':'L';});
+  const n=fs.length||1; return {gf:gf/n, ga:ga/n, form:form||null, list:fs.map(f=>`${f.teams.home.name} ${f.goals.home}-${f.goals.away} ${f.teams.away.name}`)};
+}
+function todayISO(){const d=new Date(Date.now()+4*3600e3);return d.toISOString().slice(0,10)}
+async function liveUpdate(){
+  $('#liveLog').innerHTML='';
+  try{
+    const date=todayISO(); log('⏳ جلب مباريات '+date+' ...');
+    const all=await api(`/fixtures?date=${date}&timezone=Asia/Muscat`);
+    const fx=all.filter(f=>LIVE_LEAGUES[f.league.id]).slice(0,14);
+    log('✔️ وُجدت '+fx.length+' مباراة في الدوريات المختارة');
+    const out=[];
+    for(const f of fx){
+      const hId=f.teams.home.id,aId=f.teams.away.id;
+      const [hl,al,h2]=await Promise.all([api(`/fixtures?team=${hId}&last=5`),api(`/fixtures?team=${aId}&last=5`),api(`/fixtures/headtohead?h2h=${hId}-${aId}&last=5`)]);
+      const hs=teamStats(hl,hId), as=teamStats(al,aId);
+      let hw=0,d=0,aw=0; h2.filter(x=>x.goals.home!=null).forEach(x=>{const hh=x.teams.home.id===hId; const a=hh?x.goals.home:x.goals.away,b=hh?x.goals.away:x.goals.home; a>b?hw++:a===b?d++:aw++;});
+      out.push({id:'L'+f.fixture.id, lg:LIVE_LEAGUES[f.league.id], time:(f.fixture.date||'').slice(11,16), round:f.league.round||'', venue:(f.fixture.venue&&f.fixture.venue.name)||'',
+        h:{n:f.teams.home.name,pos:null,pts:null,form:hs.form,gf:hs.gf,ga:hs.ga,inj:[],phys:7,ment:7,mot:7},
+        a:{n:f.teams.away.name,pos:null,pts:null,form:as.form,gf:as.gf,ga:as.ga,inj:[],phys:7,ment:7,mot:7},
+        h2h:{hw,d,aw,txt:h2.map(x=>`${x.teams.home.name} ${x.goals.home}-${x.goals.away} ${x.teams.away.name}`).join(' · ')}, market:null, partial:true,
+        last:{h:hs.list,a:as.list}, strengths:['بيانات مجلوبة آلياً'], phase:'—', pulse:'—', motive:'—'});
+      log('• '+f.teams.home.name+' × '+f.teams.away.name);
+    }
+    STATE={...STATE, matches:out, other:{}, live:true, filter:'all', dateLabel:date,
+      leagues:LEAGUES.map(l=>({...l,note:'لا توجد مباريات لهذا الدوري اليوم.'}))};
+    try{localStorage.setItem('mr_live',JSON.stringify({date,out}))}catch(e){}
+    renderToday(); log('✅ تم التحديث. افتح تبويب "اليوم".');
+  }catch(e){ log('❌ تعذر التحديث: '+e.message+' — تحقق من المفتاح، أو أن خطتك تدعم الموسم الحالي.'); }
+}
+async function liveHilal(){
+  $('#liveLog').innerHTML='';
+  try{
+    log('⏳ جلب بيانات الهلال ...');
+    const [last,next]=await Promise.all([api(`/fixtures?team=${HILAL_ID}&last=5`),api(`/fixtures?team=${HILAL_ID}&next=5`)]);
+    HILAL.last=last.map(f=>[(f.fixture.date||'').slice(0,10),`${f.teams.home.name} × ${f.teams.away.name} (${f.league.name})`,`${f.goals.home}-${f.goals.away}`]);
+    HILAL.next=next.map(f=>({d:(f.fixture.date||'').slice(0,10),m:`${f.teams.home.name} × ${f.teams.away.name}`,c:f.league.name,analyze:false}));
+    renderHilal(); log('✅ تم تحديث قسم الهلال.');
+  }catch(e){ log('❌ تعذر التحديث: '+e.message); }
+}
+function resetLive(){STATE={matches:MATCHES,leagues:LEAGUES,other:OTHER_TODAY,live:false,filter:'all',dateLabel:'الجمعة 18 ديسمبر 2026'};try{localStorage.removeItem('mr_live')}catch(e){} renderToday(); toast('تمت العودة للتحليل المدمج')}
+
+/* ===== Nav, install, boot ===== */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#installBtn').style.display='block'});
+$('#installBtn').onclick=async()=>{ if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('#installBtn').style.display='none'} };
+if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone){
+  $('#installBtn').style.display='block';
+  $('#installBtn').onclick=()=>toast('في سفاري: اضغط زر المشاركة ⬆️ ثم "إضافة إلى الشاشة الرئيسية"');
+}
+if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}) }catch(e){} }
+
+(function boot(){
+  try{ $('#apiKey').value=getKey(); const s=localStorage.getItem('mr_season'); if(s)$('#apiSeason').value=s;
+    const c=JSON.parse(localStorage.getItem('mr_live')||'null');
+    if(c && c.date===todayISO() && c.out.length){ STATE={...STATE,matches:c.out,other:{},live:true,dateLabel:c.date,leagues:LEAGUES.map(l=>({...l,note:'لا توجد مباريات لهذا الدوري اليوم.'}))}; }
+  }catch(e){}
+  $('#labH').innerHTML=teamForm('lh','🏠 الفريق المضيف',{n:'الفريق أ',f:'فتففخ',gf:9,ga:5});
+  $('#labA').innerHTML=teamForm('la','✈️ الفريق الضيف',{n:'الفريق ب',f:'تخفتف',gf:6,ga:6});
+  renderToday(); renderHilal();
+  setTimeout(()=>$('#splash').classList.add('hide'),2300);
+})();
+</script>
+</body>
+</html>
